@@ -1,9 +1,12 @@
 package com.wake.voicestudio
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,15 +14,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import kotlin.math.log10
+import kotlin.math.roundToInt
 
 private val Background = Color(0xFF090B12)
 private val Panel = Color(0xFF141827)
@@ -38,6 +44,52 @@ class MainActivity : ComponentActivity() {
 fun WakeVoiceApp() {
     var selectedTab by remember { mutableStateOf("Studio") }
     var monitoring by remember { mutableStateOf(false) }
+    var inputLevel by remember { mutableFloatStateOf(0f) }
+    var micStatus by remember { mutableStateOf("Chưa thu âm · Chưa xử lý âm thanh") }
+
+    val context = LocalContext.current
+    val audioMonitor = remember { AudioInputMonitor() }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            monitoring = true
+        } else {
+            monitoring = false
+            micStatus = "Bạn chưa cấp quyền microphone."
+        }
+    }
+
+    LaunchedEffect(monitoring) {
+        if (monitoring) {
+            micStatus = "Đang khởi động microphone..."
+            audioMonitor.start(
+                onLevel = { level ->
+                    inputLevel = level
+                    micStatus = "Đang nhận tín hiệu microphone"
+                },
+                onError = { message ->
+                    monitoring = false
+                    inputLevel = 0f
+                    micStatus = message
+                }
+            )
+        } else {
+            audioMonitor.stop()
+            inputLevel = 0f
+        }
+    }
+
+    DisposableEffect(audioMonitor) {
+        onDispose { audioMonitor.stop() }
+    }
+
+    val levelDb = if (inputLevel < 0.00001f) {
+        "-∞ dBFS"
+    } else {
+        "${(20 * log10(inputLevel)).roundToInt()} dBFS"
+    }
 
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -63,7 +115,7 @@ fun WakeVoiceApp() {
                     }
                     Spacer(Modifier.weight(1f))
                     Surface(color = Panel, shape = RoundedCornerShape(50)) {
-                        Text(" BETA 0.1 ", color = Cyan, modifier = Modifier.padding(9.dp), fontSize = 11.sp)
+                        Text(" BETA 0.2 ", color = Cyan, modifier = Modifier.padding(9.dp), fontSize = 11.sp)
                     }
                 }
 
@@ -95,25 +147,55 @@ fun WakeVoiceApp() {
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text("Microphone", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                Text("Audio input chưa được khởi tạo", color = Muted, fontSize = 12.sp)
+                                Text(
+                                    if (monitoring) "Audio input đang hoạt động" else "Audio input đang tắt",
+                                    color = Muted,
+                                    fontSize = 12.sp
+                                )
                             }
-                            Switch(checked = monitoring, onCheckedChange = { monitoring = it })
+                            Switch(
+                                checked = monitoring,
+                                onCheckedChange = { enabled ->
+                                    if (enabled) {
+                                        val hasPermission = ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.RECORD_AUDIO
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        if (hasPermission) {
+                                            monitoring = true
+                                        } else {
+                                            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        }
+                                    } else {
+                                        monitoring = false
+                                    }
+                                }
+                            )
                         }
-                        Text(
-                            if (monitoring) "Monitor UI: ON · Audio engine đang chờ tích hợp"
-                            else "Chưa thu âm · Chưa xử lý âm thanh",
-                            color = if (monitoring) Cyan else Muted,
-                            fontSize = 11.sp
+                        Spacer(Modifier.height(12.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("INPUT LEVEL", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
+                            Spacer(Modifier.weight(1f))
+                            Text(levelDb, color = Cyan, fontSize = 12.sp)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        LinearProgressIndicator(
+                            progress = { inputLevel },
+                            modifier = Modifier.fillMaxWidth().height(8.dp),
+                            color = Cyan,
+                            trackColor = Color(0xFF34384A)
                         )
+                        Spacer(Modifier.height(8.dp))
+                        Text(micStatus, color = if (monitoring) Cyan else Muted, fontSize = 11.sp)
                     }
-                    SectionCard("TONE CONTROL", "Điều chỉnh âm sắc") {
+                    SectionCard("TONE CONTROL", "Điều chỉnh âm sắc · DSP chưa kích hoạt") {
                         SliderRow("Pitch", "0 st")
                         SliderRow("Bass", "0 dB")
                         SliderRow("Treble", "0 dB")
                     }
                     SectionCard("NOISE CONTROL", "Làm sạch tín hiệu") {
                         Text("Noise Reduction", color = Color.White)
-                        Text("Noise Gate sẽ được tích hợp ở bản tiếp theo.", color = Muted, fontSize = 12.sp)
+                        Text("Noise Gate và khử ồn sẽ được phát triển ở bước tiếp theo.", color = Muted, fontSize = 12.sp)
                     }
                 } else {
                     SectionCard("VOICE PRESETS", "Chọn màu giọng") {
@@ -133,8 +215,9 @@ fun WakeVoiceApp() {
                 Text("WAKE / AUDIO LAB", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Bản khung giao diện 0.1. Chưa có audio engine và chưa xuất âm thanh vào Discord.",
-                    color = Muted, fontSize = 11.sp
+                    "v0.2 · Microphone capture và đo mức tín hiệu đầu vào. Chưa xử lý hiệu ứng hoặc định tuyến âm thanh vào Discord.",
+                    color = Muted,
+                    fontSize = 11.sp
                 )
             }
         }
