@@ -193,21 +193,26 @@ private class Biquad(
             val s = sin(w)
             val alpha = s / 2.0 * sqrt(2.0)
             val two = 2.0 * sqrt(a) * alpha
-            val (b0,b1,b2,a0,a1,a2) = if (low) {
-                ((a*((a+1)-(a-1)*c+two)),
-                 (2*a*((a-1)-(a+1)*c)),
-                 (a*((a+1)-(a-1)*c-two)),
-                 ((a+1)+(a-1)*c+two),
-                 (-2*((a-1)+(a+1)*c)),
-                 ((a+1)+(a-1)*c-two))
+            val coeffs = if (low) {
+                doubleArrayOf(
+                    a*((a+1)-(a-1)*c+two),
+                    2*a*((a-1)-(a+1)*c),
+                    a*((a+1)-(a-1)*c-two),
+                    (a+1)+(a-1)*c+two,
+                    -2*((a-1)+(a+1)*c),
+                    (a+1)+(a-1)*c-two
+                )
             } else {
-                (a*((a+1)+(a-1)*c+two),
-                 -2*a*((a-1)+(a+1)*c),
-                 a*((a+1)+(a-1)*c-two),
-                 (a+1)-(a-1)*c+two,
-                 2*((a-1)-(a+1)*c),
-                 (a+1)-(a-1)*c-two)
+                doubleArrayOf(
+                    a*((a+1)+(a-1)*c+two),
+                    -2*a*((a-1)+(a+1)*c),
+                    a*((a+1)+(a-1)*c-two),
+                    (a+1)-(a-1)*c+two,
+                    2*((a-1)-(a+1)*c),
+                    (a+1)-(a-1)*c-two
+                )
             }
+            val (b0,b1,b2,a0,a1,a2) = coeffs.toList()
             return Biquad(b0/a0,b1/a0,b2/a0,a1/a0,a2/a0)
         }
     }
