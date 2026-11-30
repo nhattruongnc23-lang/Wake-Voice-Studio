@@ -212,7 +212,12 @@ private class Biquad(
                     (a+1)-(a-1)*c-two
                 )
             }
-            val (b0,b1,b2,a0,a1,a2) = coeffs.toList()
+            val b0 = coeffs[0]
+            val b1 = coeffs[1]
+            val b2 = coeffs[2]
+            val a0 = coeffs[3]
+            val a1 = coeffs[4]
+            val a2 = coeffs[5]
             return Biquad(b0/a0,b1/a0,b2/a0,a1/a0,a2/a0)
         }
     }
