@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
 import android.os.Process
 import kotlin.math.PI
 import kotlin.math.cos
@@ -19,6 +20,7 @@ import kotlin.math.sqrt
 class AudioDspEngine {
     @Volatile private var recorder: AudioRecord? = null
     @Volatile private var track: AudioTrack? = null
+    @Volatile private var echoCanceler: AcousticEchoCanceler? = null
     @Volatile private var worker: Thread? = null
     @Volatile private var running = false
     @Volatile private var monitorEnabled = false
@@ -41,7 +43,7 @@ class AudioDspEngine {
         }
 
         val input = try {
-            AudioRecord(MediaRecorder.AudioSource.MIC, rate, AudioFormat.CHANNEL_IN_MONO,
+            AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, rate, AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT, maxOf(minIn, 8192))
         } catch (_: Exception) {
             onError("Không thể khởi tạo microphone.")
@@ -82,6 +84,14 @@ class AudioDspEngine {
 
         recorder = input
         track = output
+        // Platform AEC reduces speaker-to-microphone echo when supported by the device.
+        echoCanceler = try {
+            if (AcousticEchoCanceler.isAvailable()) {
+                AcousticEchoCanceler.create(input.audioSessionId)?.apply { enabled = true }
+            } else null
+        } catch (_: Exception) {
+            null
+        }
         try {
             input.startRecording()
             output.play()
@@ -152,6 +162,8 @@ class AudioDspEngine {
         try { oldWorker?.interrupt(); oldWorker?.join(400) } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
         }
+        try { echoCanceler?.enabled = false; echoCanceler?.release() } catch (_: Exception) {}
+        echoCanceler = null
         try { track?.pause(); track?.flush(); track?.stop() } catch (_: Exception) {}
         try { recorder?.release() } catch (_: Exception) {}
         try { track?.release() } catch (_: Exception) {}
